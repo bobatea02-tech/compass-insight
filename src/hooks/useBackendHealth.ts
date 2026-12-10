@@ -1,55 +1,49 @@
 import { useEffect, useState } from 'react';
+import { API_URL } from '@/types/compass';
 
 export type HealthStatus = 'open' | 'connecting' | 'closed';
 
-function getApiUrl(): string | null {
-  const url = (import.meta as any).env?.VITE_API_URL as string | undefined;
+function getApiUrl(): string {
+  const url = import.meta.env.VITE_API_URL?.trim();
   if (url) return url.replace(/\/$/, '');
-  const ws = (import.meta as any).env?.VITE_WS_URL as string | undefined;
+  const ws = import.meta.env.VITE_WS_URL?.trim();
   if (ws) return ws.replace(/^ws/, 'http').replace(/\/ws\/?.*$/, '').replace(/\/$/, '');
-  return null;
+  return API_URL.replace(/\/$/, '');
 }
 
-/**
- * Optimistic backend health.
- * - No backend configured (frontend-only / demo mode): always "open".
- * - Backend configured: poll /health. Only mark "closed" when the server
- *   explicitly responds with a non-OK status. Network errors keep the last
- *   good state so transient failures don't flip the pill offline.
- */
+/** Poll the backend readiness endpoint; never assume a failed request is healthy. */
 export function useBackendHealth(intervalMs = 20000): HealthStatus {
   const base = getApiUrl();
-  const [status, setStatus] = useState<HealthStatus>('open');
+  const [status, setStatus] = useState<HealthStatus>('connecting');
 
   useEffect(() => {
-    if (!base) {
-      setStatus('open');
-      return;
-    }
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let active: AbortController | undefined;
+    setStatus('connecting');
 
     const ping = async () => {
+      const ctrl = new AbortController();
+      active = ctrl;
+      const timeout = setTimeout(() => ctrl.abort(), 5000);
       try {
-        const ctrl = new AbortController();
-        const to = setTimeout(() => ctrl.abort(), 5000);
         const res = await fetch(`${base}/health`, { signal: ctrl.signal, cache: 'no-store' });
-        clearTimeout(to);
-        if (cancelled) return;
-        if (res.ok) setStatus('open');
-        else setStatus('closed');
+        const data = res.ok ? await res.json() : null;
+        if (!cancelled) setStatus(res.ok && data?.status === 'ok' ? 'open' : 'closed');
       } catch {
-        // Network error — stay optimistic (frontend still works).
-        if (!cancelled) setStatus((s) => (s === 'closed' ? 'closed' : 'open'));
+        if (!cancelled) setStatus('closed');
       } finally {
+        clearTimeout(timeout);
+        active = undefined;
         if (!cancelled) timer = setTimeout(ping, intervalMs);
       }
     };
 
-    ping();
+    void ping();
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      active?.abort();
+      if (timer !== undefined) clearTimeout(timer);
     };
   }, [base, intervalMs]);
 
