@@ -7,14 +7,26 @@ from typing import AsyncGenerator
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_groq import ChatGroq
 
 logger = logging.getLogger(__name__)
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower()
 
-llm = ChatGoogleGenerativeAI(
-    model="gemini-2.0-flash",
-    temperature=0.1,
-    google_api_key=os.environ.get("GEMINI_API_KEY"),
-)
+if LLM_PROVIDER == "groq":
+    llm = ChatGroq(
+        model=os.getenv("GROQ_MODEL", "openai/gpt-oss-20b"),
+        api_key=os.environ["GROQ_API_KEY"],
+        temperature=0.1,
+        max_retries=2,
+    )
+else:
+    llm = ChatGoogleGenerativeAI(
+        model="gemini-2.0-flash",
+        temperature=0.1,
+        google_api_key=os.environ.get("GEMINI_API_KEY"),
+    )
+
+logger.info("LLM provider: %s", LLM_PROVIDER)
 
 report_prompt = ChatPromptTemplate.from_messages(
     [
@@ -97,6 +109,7 @@ async def generate_report_stream(
         )
         or "None"
     )
+    
 
     try:
         async for token in report_chain.astream(
@@ -109,7 +122,7 @@ async def generate_report_stream(
         ):
             yield token
     except Exception as exc:
-        logger.error("Gemini streaming failed: %s", exc)
+        logger.error("%s streaming failed: %s", LLM_PROVIDER, exc)
         fallback = f"""## Executive Summary
 Analysis of {manifest_name} ({package_count} packages) identified
 {len(high_risk)} critical and {len(at_risk)} at-risk dependencies.
