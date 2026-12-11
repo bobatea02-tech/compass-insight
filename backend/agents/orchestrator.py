@@ -210,9 +210,9 @@ def _error_result(package_name: str, message: str) -> dict:
 async def analyse_package(package_name: str, ecosystem: str = "pypi") -> dict:
     """Run the full analysis pipeline for one package, returning a WebSocket-ready result dict."""
     try:
-        cached = await get_cached_result(package_name, ecosystem)
-        if cached:
-            return cached
+        #cached = await get_cached_result(package_name, ecosystem)
+        #if cached:
+            #return cached
 
         repo_info = await resolve_package(package_name, ecosystem)
         if not repo_info:

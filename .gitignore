@@ -35,6 +35,10 @@ dist-ssr
 __pycache__/
 *.py[cod]
 .env
+.env.local
+backend/.env
+.env.*
+!.env.example
 backend/chroma_db/
 backend/.env
 *.joblib

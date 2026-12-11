@@ -39,14 +39,21 @@ _app_state: dict[str, bool] = {
 }
 
 def _build_cors_origins() -> list[str]:
-    """Build the explicit CORS origin allowlist from environment and defaults."""
     origins = [
         "http://localhost:5173",
         "http://localhost:4173",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080",
+        "https://compass-insight.pages.dev",
     ]
-    frontend_url = os.environ.get("FRONTEND_URL", "")
+
+    frontend_url = os.environ.get(
+        "FRONTEND_URL", ""
+    ).strip().rstrip("/")
+
     if frontend_url:
         origins.append(frontend_url)
+
     return origins
 
 
@@ -99,23 +106,9 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=_build_cors_origins(),
     allow_origin_regex=r"https://.*\.lovable\.app",
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
-    allow_credentials=False,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://localhost:4173",
-        "https://*.lovable.app",
-        "https://compass-insight.pages.dev/",  # ← add this
-        os.environ.get("FRONTEND_URL", ""),
-    ],
-    allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    allow_credentials=True,
 )
 
 app.include_router(analyze.router)
